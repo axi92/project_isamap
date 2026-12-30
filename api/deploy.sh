@@ -1,7 +1,10 @@
 #!/bin/bash
 set -e
-export COMMIT_SHA=$(git rev-parse HEAD)
-# Build new images while old containers are still running
-docker compose build --no-cache
-# Restart containers with the new images (short downtime)
-docker compose up -d --force-recreate
+
+cd "$(dirname "$0")"
+COMMIT_SHA=$(git rev-parse HEAD)
+export COMMIT_SHA
+
+# Build and recreate only the API service.
+docker compose build --no-cache api
+docker compose up -d --force-recreate api
