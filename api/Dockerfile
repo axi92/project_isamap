@@ -6,7 +6,6 @@ RUN ls
 RUN npm ci
 
 # Copy source
-ARG blub=daa
 COPY tsconfig*.json /tmp
 COPY src /tmp/src
 RUN npm run build
@@ -24,4 +23,4 @@ COPY --from=builder /tmp/package.json ./package.json
 EXPOSE 3000
 
 # Run compiled app
-CMD ["node", "dist/main.js"]
+CMD ["node", "dist/src/main.js"]
