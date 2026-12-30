@@ -7,7 +7,7 @@ import type { EventService } from '@/_custom/event/event.service';
 import { EventType } from '@/_custom/event/event.interface';
 import { MapService } from '@/_custom/service/map/mapService'; // Maybe implement later when code works and we can refactor
 import { useRoute } from 'vue-router';
-import type { LiveMapDTO, ClientMapDTO } from '@/_custom/service/map/dto/map.dto';
+import type { ClientMapDTO } from '@/_custom/service/map/dto/map.dto';
 import type { MapLayer } from '@/_custom/service/map/map.interface';
 
 //TODO: tweak coord system:
@@ -22,6 +22,12 @@ const es = inject<EventService>('es')!;
 const leafletMap = ref<Map>();
 let mapService: MapService;
 const errorMessage = ref<Boolean>(false);
+let mapPageActive = false;
+
+const handleMapData = (data: ClientMapDTO) => {
+  if (!mapPageActive || !mapService || data.publicId !== mapId) return;
+  mapService.updateMarkers(data.tribes, data.players);
+};
 
 const layers = ref<MapLayer[]>([]);
 const activeLayerId = ref<string | null>(null);
@@ -86,17 +92,11 @@ watch(activeLayerId, (newLayerId) => {
 });
 
 onMounted(() => {
-  es.em().on(EventType.MAPDATA, async (data: ClientMapDTO) => {
-    // Only update markers if this is for the current map
-    if (data.publicId === mapId) {
-      console.log('Map.vue: Received mapdata update:', data);
-      mapService.updateMarkers(data.tribes, data.players);
-    } else {
-      console.log('Map.vue: Received mapdata for different map (', data.publicId, '), ignoring');
-    }
-  });
+  mapPageActive = true;
+  es.em().on(EventType.MAPDATA, handleMapData);
   nextTick(async () => {
     const mapData = await fetchMapData(mapId);
+    if (!mapPageActive) return;
     if (mapData.map) {
       mapService = new MapService(mapData);
       leafletMap.value = mapService.mapInstance;
@@ -130,13 +130,16 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
+  mapPageActive = false;
+  es.em().off(EventType.MAPDATA, handleMapData);
+  es.releaseMapData(mapId);
   window.removeEventListener('keydown', onKeydown);
 });
 
-async function fetchMapData(publicID: string): Promise<LiveMapDTO> {
+async function fetchMapData(publicID: string): Promise<ClientMapDTO> {
   const res = await fetch(`${API_BASE_URL}/servers/data/${publicID}`);
   const data = await res.json();
-  return data as LiveMapDTO;
+  return data as ClientMapDTO;
 }
 
 function copyBounds() {

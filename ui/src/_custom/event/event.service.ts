@@ -20,6 +20,10 @@ export class EventService {
     socket.emit(EventType.MAPDATA, publicId);
   }
 
+  public releaseMapData(publicId: string) {
+    socket.emit('unmapdata', publicId);
+  }
+
   private registerEvents() {
     socket.on(EventType.CONNECT, () => {
       this.em2.emit(EventType.CONNECT, true);

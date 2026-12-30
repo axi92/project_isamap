@@ -7,6 +7,8 @@ import {
   IsArray,
   IsOptional,
   Matches,
+  MaxLength,
+  ArrayMaxSize,
 } from 'class-validator';
 
 // Backend DTOs with class-validator decorators
@@ -45,6 +47,7 @@ class TribeDTO {
   z_ue4: number;
 
   @IsString()
+  @MaxLength(128)
   tribename: string;
 
   @Transform(({ value }) => parseFloat(value))
@@ -63,6 +66,7 @@ class TribeDTO {
 
 class DinoDTO {
   @IsString()
+  @MaxLength(256)
   class: string;
 
   @Transform(({ value }) => parseFloat(value))
@@ -96,6 +100,7 @@ class DinoDTO {
 
 class PlayerDTO {
   @IsString()
+  @MaxLength(64)
   steamid: string;
 
   @Transform(({ value }) => parseFloat(value))
@@ -119,17 +124,53 @@ class PlayerDTO {
   z_ue4: number;
 
   @IsString()
+  @MaxLength(128)
   playername: string;
 
   @IsString()
+  @MaxLength(128)
+  tribename: string;
+}
+
+export class ClientPlayerDTO {
+  @IsString()
+  @MaxLength(64)
+  playerId: string;
+
+  @Transform(({ value }) => parseFloat(value))
+  @IsNumber()
+  x_pos: number;
+
+  @Transform(({ value }) => parseFloat(value))
+  @IsNumber()
+  y_pos: number;
+
+  @Transform(({ value }) => parseFloat(value))
+  @IsNumber()
+  x_ue4: number;
+
+  @Transform(({ value }) => parseFloat(value))
+  @IsNumber()
+  y_ue4: number;
+
+  @Transform(({ value }) => parseFloat(value))
+  @IsNumber()
+  z_ue4: number;
+
+  @IsString()
+  @MaxLength(128)
+  playername: string;
+
+  @IsString()
+  @MaxLength(128)
   tribename: string;
 }
 
 export class publicIdDTO {
   @IsNotEmpty()
   @IsString()
-  @Matches(/^(fixtures_.+|[0-9a-fA-F-]{36})$/, {
-    message: 'id must start with "fixtures_" or be a valid UUID',
+  @Matches(/^(fixtures_[A-Za-z0-9_-]{1,64}|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/, {
+    message: 'id must be a fixture identifier or a UUID',
   })
   publicId: string;
 }
@@ -137,34 +178,41 @@ export class publicIdDTO {
 export class LiveMapDTO {
   @IsNotEmpty()
   @IsString()
+  @MaxLength(64)
   privateid: string;
 
   @IsNotEmpty()
   @IsString()
+  @MaxLength(64)
   map: string;
 
   @IsNotEmpty()
   @IsString()
+  @MaxLength(128)
   servername: string;
 
   @IsNotEmpty()
   @IsString()
+  @MaxLength(64)
   serverclock: string;
 
   @IsOptional()
   @IsArray()
+  @ArrayMaxSize(5000)
   @ValidateNested({ each: true })
   @Type(() => TribeDTO)
   tribes?: TribeDTO[];
 
   @IsOptional()
   @IsArray()
+  @ArrayMaxSize(5000)
   @ValidateNested({ each: true })
   @Type(() => DinoDTO)
   dinos?: DinoDTO[];
 
   @IsOptional()
   @IsArray()
+  @ArrayMaxSize(5000)
   @ValidateNested({ each: true })
   @Type(() => PlayerDTO)
   players?: PlayerDTO[];
@@ -182,33 +230,39 @@ export class ClientMapDTO {
 
   @IsNotEmpty()
   @IsString()
+  @MaxLength(64)
   map: string;
 
   @IsNotEmpty()
   @IsString()
+  @MaxLength(128)
   servername: string;
 
   @IsNotEmpty()
   @IsString()
+  @MaxLength(64)
   serverclock: string;
 
   @IsOptional()
   @IsArray()
+  @ArrayMaxSize(5000)
   @ValidateNested({ each: true })
   @Type(() => TribeDTO)
   tribes?: TribeDTO[];
 
   @IsOptional()
   @IsArray()
+  @ArrayMaxSize(5000)
   @ValidateNested({ each: true })
   @Type(() => DinoDTO)
   dinos?: DinoDTO[];
 
   @IsOptional()
   @IsArray()
+  @ArrayMaxSize(5000)
   @ValidateNested({ each: true })
-  @Type(() => PlayerDTO)
-  players?: PlayerDTO[];
+  @Type(() => ClientPlayerDTO)
+  players?: ClientPlayerDTO[];
 }
 
 export class MapDataBroadcastDTO {

@@ -47,7 +47,19 @@ export interface LiveMapDTO {
   players: PlayerDTO[];
 }
 
-// ClientMapDTO - what gets broadcasted to browsers (NO privateid for security!)
+// Browser-safe player data uses an opaque playerId instead of a Steam ID.
+export interface ClientPlayerDTO {
+  playerId: string;
+  x_pos: number;
+  y_pos: number;
+  x_ue4: number;
+  y_ue4: number;
+  z_ue4: number;
+  playername: string;
+  tribename: string;
+}
+
+// ClientMapDTO - what gets returned/broadcast to browsers (NO privateid or raw Steam IDs).
 export interface ClientMapDTO {
   publicId: string;
   map: string;
@@ -55,7 +67,7 @@ export interface ClientMapDTO {
   serverclock: string;
   tribes?: TribeDTO[];
   dinos?: DinoDTO[];
-  players: PlayerDTO[];
+  players?: ClientPlayerDTO[];
 }
 
 // Envelope sent by the backend when broadcasting live map updates.

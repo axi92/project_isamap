@@ -3,7 +3,13 @@ import * as L from 'leaflet'; // for CRS (and other constants)
 import { Marker } from 'leaflet'; // for CRS (and other constants)
 import type { Map as LeafletMap } from 'leaflet';
 import type { MapProperty, MarkerColor, MarkerIcon, Obelisk, PositionDTO } from './map.interface';
-import type { LiveMapDTO, PlayerDTO, TribeDTO } from './dto/map.dto';
+import type {
+  ClientMapDTO,
+  ClientPlayerDTO,
+  LiveMapDTO,
+  PlayerDTO,
+  TribeDTO,
+} from './dto/map.dto';
 
 export class MapService {
   private ICONSIZE: number = 24;
@@ -38,14 +44,14 @@ export class MapService {
   currentMapProperties: MapProperty;
   activeLayerId: string | null = null;
   private lastTribes: TribeDTO[] = [];
-  private lastPlayers: PlayerDTO[] = [];
+  private lastPlayers: (PlayerDTO | ClientPlayerDTO)[] = [];
   private tribePinColor = 'green';
   private tribePinColorExpired = 'red';
   private tribePinColorExpiredCount = 17;
   private tribePinColorOrange = 'orange';
   private tribePinColorOrangeCount = 10;
 
-  constructor(liveMapDTO: LiveMapDTO) {
+  constructor(liveMapDTO: LiveMapDTO | ClientMapDTO) {
     this.currentMapProperties = this.getMapProperties()[liveMapDTO.map as MapKey] as MapProperty;
     if (undefined === this.currentMapProperties) {
       this.currentMapProperties = this.getMapProperties()['generic'] as MapProperty;
@@ -65,7 +71,7 @@ export class MapService {
       if (obelisks) {
         this.createObelisks(obelisks);
       }
-      this.updateMarkers(liveMapDTO.tribes, liveMapDTO.players);
+      this.updateMarkers(liveMapDTO.tribes, liveMapDTO.players ?? []);
       this.onReady?.(this.mapBounds);
     };
   }
@@ -174,7 +180,10 @@ export class MapService {
     return L.latLng(lat, lng);
   }
 
-  updateMarkers(tribes: TribeDTO[] | undefined, players: PlayerDTO[]) {
+  updateMarkers(
+    tribes: TribeDTO[] | undefined,
+    players: (PlayerDTO | ClientPlayerDTO)[] | undefined,
+  ) {
     if (tribes !== undefined) this.lastTribes = tribes;
     if (players !== undefined) this.lastPlayers = players;
 
@@ -190,9 +199,11 @@ export class MapService {
         (t) => t.tribeid.toString(),
         (t) => {
           const lastStructureUpdateTime = Math.trunc((Math.trunc(t.elapsedTime) - Math.trunc(t.lastInAllyRangeTime)) / 60 / 60 / 24); // convert seconds to days
-          return `Tribe: ${t.tribename}<br>
-Last update: ${lastStructureUpdateTime} days<br>
-cheat SetPlayerPos ${t.x_ue4} ${t.y_ue4} ${t.z_ue4}`;
+          return this.createPopupContent([
+            `Tribe: ${t.tribename}`,
+            `Last update: ${lastStructureUpdateTime} days`,
+            `cheat SetPlayerPos ${t.x_ue4} ${t.y_ue4} ${t.z_ue4}`,
+          ]);
         },
         this.tribeMarkers,
         this.tribeLogicalPositions,
@@ -205,12 +216,15 @@ cheat SetPlayerPos ${t.x_ue4} ${t.y_ue4} ${t.z_ue4}`;
     }
 
     if (filteredPlayers != undefined) {
-      this.updateMarkersGeneric<PlayerDTO>(
+      this.updateMarkersGeneric<PlayerDTO | ClientPlayerDTO>(
         filteredPlayers,
-        (p) => p.steamid,
-        (p) => `Player: ${p.playername}<br>
-        Tribe: ${p.tribename}<br>
-        cheat SetPlayerPos ${p.x_ue4} ${p.y_ue4} ${p.z_ue4}`,
+        (p) => ('playerId' in p ? p.playerId : p.steamid),
+        (p) =>
+          this.createPopupContent([
+            `Player: ${p.playername}`,
+            `Tribe: ${p.tribename}`,
+            `cheat SetPlayerPos ${p.x_ue4} ${p.y_ue4} ${p.z_ue4}`,
+          ]),
         this.playerMarkers,
         this.playerLogicalPositions,
         'user',
@@ -219,12 +233,21 @@ cheat SetPlayerPos ${t.x_ue4} ${t.y_ue4} ${t.z_ue4}`;
     }
   }
 
+  private createPopupContent(lines: string[]): HTMLElement {
+    const content = document.createElement('div');
+    lines.forEach((line, index) => {
+      if (index > 0) content.append(document.createElement('br'));
+      content.append(document.createTextNode(line));
+    });
+    return content;
+  }
+
   private updateMarkersGeneric<T extends PositionDTO>(
     data: T[],
     // eslint-disable-next-line no-unused-vars
     getId: (_item: T) => string,
     // eslint-disable-next-line no-unused-vars
-    getPopupText: (_item: T) => string,
+    getPopupContent: (_item: T) => HTMLElement,
     markerMap: Map<string, L.Marker>,
     logicalMap: Map<string, { x: number; y: number }>,
     icontype: MarkerIcon,
@@ -257,7 +280,7 @@ cheat SetPlayerPos ${t.x_ue4} ${t.y_ue4} ${t.z_ue4}`;
       } else {
         // Create new marker
         // TODO: create all marker with projectLogicalToLatLng()
-        const newMarker = this.createMarker(projected.lat, projected.lng, icontype, markerColor(item)).bindPopup(getPopupText(item)).addTo(this.mapInstance);
+        const newMarker = this.createMarker(projected.lat, projected.lng, icontype, markerColor(item)).bindPopup(getPopupContent(item)).addTo(this.mapInstance);
 
         markerMap.set(id, newMarker);
       }

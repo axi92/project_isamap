@@ -3,6 +3,7 @@ export type {
   TribeDTO,
   DinoDTO,
   PlayerDTO,
+  ClientPlayerDTO,
   LiveMapDTO,
   ClientMapDTO,
   MapDataBroadcastDTO,

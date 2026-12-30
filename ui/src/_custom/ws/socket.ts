@@ -1,6 +1,5 @@
 import { reactive } from 'vue';
 import { io } from 'socket.io-client';
-import type { MapDataBroadcastDTO } from '@/_custom/service/map/dto/map.dto';
 
 const URL = __API_ORIGIN__;
 
@@ -19,12 +18,6 @@ socket.on('connect', () => {
 socket.on('disconnect', () => {
   state.connected = false;
   console.log('Socket disconnected');
-});
-
-// Handle broadcast mapdata updates from server
-socket.on('mapdata', (data: MapDataBroadcastDTO) => {
-  console.log('socket.ts => Received mapdata broadcast:', data);
-  // The EventService will handle emitting to mitt
 });
 
 export default socket;
