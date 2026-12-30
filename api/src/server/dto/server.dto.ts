@@ -169,9 +169,12 @@ export class ClientPlayerDTO {
 export class publicIdDTO {
   @IsNotEmpty()
   @IsString()
-  @Matches(/^(fixtures_[A-Za-z0-9_-]{1,64}|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/, {
-    message: 'id must be a fixture identifier or a UUID',
-  })
+  @Matches(
+    /^(fixtures_[A-Za-z0-9_-]{1,64}|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/,
+    {
+      message: 'id must be a fixture identifier or a UUID',
+    },
+  )
   publicId: string;
 }
 

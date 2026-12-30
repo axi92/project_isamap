@@ -65,7 +65,10 @@ export class ServerController {
   async processData(@Body(ValidationPipe) liveMapDto: LiveMapDTO) {
     const response = await this.servers.processData(liveMapDto);
     if (response.rateLimited) {
-      throw new HttpException('Too many map updates', HttpStatus.TOO_MANY_REQUESTS);
+      throw new HttpException(
+        'Too many map updates',
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
     }
     if (!response.success) {
       throw new UnauthorizedException();

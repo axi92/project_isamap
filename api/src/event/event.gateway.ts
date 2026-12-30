@@ -11,7 +11,10 @@ import {
 } from '@nestjs/websockets';
 import { Server, Socket } from 'socket.io';
 import { ServerService } from '@/server/server.service';
-import type { MapDataBroadcastDTO, ClientMapDTO } from '@/server/dto/server.dto';
+import type {
+  MapDataBroadcastDTO,
+  ClientMapDTO,
+} from '@/server/dto/server.dto';
 
 @Injectable()
 @WebSocketGateway({
@@ -21,7 +24,10 @@ export class EventGateway
   implements OnGatewayInit, OnGatewayConnection, OnGatewayDisconnect
 {
   private readonly logger = new Logger(EventGateway.name);
-  private readonly mapDataRequests = new WeakMap<Socket, { windowStartedAt: number; count: number }>();
+  private readonly mapDataRequests = new WeakMap<
+    Socket,
+    { windowStartedAt: number; count: number }
+  >();
 
   constructor(
     @Inject(forwardRef(() => ServerService))
@@ -118,7 +124,7 @@ export class EventGateway
    */
   broadcastMapData(publicId: string, data: ClientMapDTO): void {
     this.logger.verbose(`Broadcasting mapdata for server: ${publicId}`);
-    
+
     // Create broadcast payload - NO privateid for security!
     const broadcast: MapDataBroadcastDTO = {
       publicId,

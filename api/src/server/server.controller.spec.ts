@@ -70,7 +70,9 @@ describe('ServerController', () => {
   });
 
   it('should process data successfully', async () => {
-    vi.spyOn(serverService, 'processData').mockResolvedValueOnce({ success: true });
+    vi.spyOn(serverService, 'processData').mockResolvedValueOnce({
+      success: true,
+    });
     const dto = plainToInstance(LiveMapDTO, exampleServerData);
     const result = await controller.processData(dto);
     expect(result).toBeUndefined();
@@ -78,9 +80,13 @@ describe('ServerController', () => {
   });
 
   it('should reject invalid server credentials', async () => {
-    vi.spyOn(serverService, 'processData').mockResolvedValueOnce({ success: false });
+    vi.spyOn(serverService, 'processData').mockResolvedValueOnce({
+      success: false,
+    });
     const dto = plainToInstance(LiveMapDTO, exampleServerData);
-    await expect(controller.processData(dto)).rejects.toThrow(UnauthorizedException);
+    await expect(controller.processData(dto)).rejects.toThrow(
+      UnauthorizedException,
+    );
   });
 
   it('should respond with 429 when map updates are rate limited', async () => {

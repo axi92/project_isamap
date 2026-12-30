@@ -31,7 +31,9 @@ describe('EventGateway map subscriptions', () => {
       players: [],
       privateid: 'must-not-be-broadcast',
     });
-    gateway = new EventGateway({ getServerDataByPublicId } as unknown as ServerService);
+    gateway = new EventGateway({
+      getServerDataByPublicId,
+    } as unknown as ServerService);
   });
 
   it('does not join a room for invalid or unknown IDs', async () => {

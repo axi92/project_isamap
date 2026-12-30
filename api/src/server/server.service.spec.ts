@@ -96,7 +96,9 @@ describe('ServerService', () => {
   });
 
   it('limits map updates to five per second per server', async () => {
-    const entry = (await serverService.create(serverCreateTestData)) as ServerEntry;
+    const entry = (await serverService.create(
+      serverCreateTestData,
+    )) as ServerEntry;
     const payload = { ...exampleServerData, privateid: entry.privateId };
 
     for (let i = 0; i < 5; i += 1) {
@@ -124,7 +126,9 @@ describe('ServerService', () => {
   });
 
   it('pseudonymizes Steam IDs in HTTP and WebSocket map data', async () => {
-    const entry = (await serverService.create(serverCreateTestData)) as ServerEntry;
+    const entry = (await serverService.create(
+      serverCreateTestData,
+    )) as ServerEntry;
     const payload = { ...exampleServerData, privateid: entry.privateId };
     await serverService.processData(payload);
 
@@ -132,7 +136,8 @@ describe('ServerService', () => {
     expect(publicData?.players?.[0]).toHaveProperty('playerId');
     expect(publicData?.players?.[0]).not.toHaveProperty('steamid');
 
-    const broadcastData = vi.mocked(eventGateway.broadcastMapData).mock.calls[0]?.[1];
+    const broadcastData = vi.mocked(eventGateway.broadcastMapData).mock
+      .calls[0]?.[1];
     expect(broadcastData?.players?.[0]).toHaveProperty('playerId');
     expect(broadcastData?.players?.[0]).not.toHaveProperty('steamid');
   });

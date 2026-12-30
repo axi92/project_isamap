@@ -33,7 +33,10 @@ import { EventGateway } from '@/event/event.gateway';
 export class ServerService {
   private readonly logger = new Logger('ServerService');
   private serverData = new Map<string, ServerData>();
-  private readonly updateWindows = new Map<string, { windowStartedAt: number; count: number }>();
+  private readonly updateWindows = new Map<
+    string,
+    { windowStartedAt: number; count: number }
+  >();
 
   constructor(
     private readonly dbService: LowdbService,
@@ -192,7 +195,9 @@ export class ServerService {
     const players: ClientPlayerDTO[] | undefined = data.players?.map(
       ({ steamid, ...player }) => ({
         ...player,
-        playerId: createHmac('sha256', identityKey).update(steamid).digest('hex'),
+        playerId: createHmac('sha256', identityKey)
+          .update(steamid)
+          .digest('hex'),
       }),
     );
 
