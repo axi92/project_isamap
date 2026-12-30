@@ -1,6 +1,8 @@
 import {
   BadRequestException,
   ForbiddenException,
+  forwardRef,
+  Inject,
   Injectable,
   Logger,
 } from '@nestjs/common';
@@ -15,10 +17,16 @@ import {
   ERROR_SERVER_LIMIT_REACHED,
   MAX_SERVERS_PER_USER,
 } from './server.constants';
-import { LiveMapDTO } from './dto/server.dto';
+// Import types from local DTO file (not shared, to use class-transformer)
+import type {
+  LiveMapDTO,
+  ServerData,
+  ClientMapDTO,
+  MapDataBroadcastDTO,
+} from './dto/server.dto';
 import { calibrationServerData } from './server.test.data';
-import { ServerData } from './dto/serverData.dto';
 import { UserCreatDto } from '@/user/dto/userCreate.dto';
+import { EventGateway } from '@/event/event.gateway';
 
 @Injectable()
 export class ServerService {
@@ -28,6 +36,8 @@ export class ServerService {
   constructor(
     private readonly dbService: LowdbService,
     private readonly userService: UserService,
+    @Inject(forwardRef(() => EventGateway))
+    private readonly eventGateway: EventGateway,
   ) {}
 
   async getAll() {
@@ -170,18 +180,32 @@ export class ServerService {
     });
   }
 
-  async processData(liveMapDto: LiveMapDTO): Promise<boolean> {
+  async processData(liveMapDto: LiveMapDTO): Promise<{ success: boolean; publicId?: string }> {
     return new Promise(async (resolve) => {
       this.logger.debug(`Processing data for server: ${liveMapDto.servername}`);
       // Store the data in the serverData map
       const result = await this.findServerByPrivateId(liveMapDto.privateid);
       if (result === null) {
-        return resolve(false);
+        return resolve({ success: false });
       } else {
         const serverData = liveMapDto as ServerData;
         serverData.lastUpdate = new Date().toISOString();
         this.serverData.set(result.publicId, serverData);
-        return resolve(true);
+
+        // Broadcast the update to all subscribed clients
+        // Create ClientMapDTO without privateid for security
+        const clientData: ClientMapDTO = {
+          publicId: result.publicId,
+          map: serverData.map,
+          servername: serverData.servername,
+          serverclock: serverData.serverclock,
+          tribes: serverData.tribes,
+          dinos: serverData.dinos,
+          players: serverData.players,
+        };
+        this.eventGateway.broadcastMapData(result.publicId, clientData);
+
+        return resolve({ success: true, publicId: result.publicId });
       }
     });
   }

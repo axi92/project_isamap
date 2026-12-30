@@ -2,6 +2,7 @@ import socket from '@/_custom/ws/socket';
 import { EventType } from './event.interface';
 import type { Events } from './event.interface';
 import type { Emitter } from 'mitt';
+import type { MapDataBroadcastDTO } from '@/_custom/service/map/dto/map.dto';
 
 export class EventService {
   private readonly em2: Emitter<Events>;
@@ -32,8 +33,28 @@ export class EventService {
       this.em2.emit(EventType.DATA, data);
     });
 
-    socket.on(EventType.MAPDATA, (data) => {
-      this.em2.emit(EventType.MAPDATA, data);
+    // Handle both request-response and broadcast mapdata
+    socket.on(EventType.MAPDATA, (data: MapDataBroadcastDTO | string) => {
+      // If data is a string (old format), convert to object
+      if (typeof data === 'string') {
+        try {
+          const { map, servername, serverclock, tribes, dinos, players } = JSON.parse(data);
+          this.em2.emit(EventType.MAPDATA, {
+            publicId: '', // Unknown in this case
+            map,
+            servername,
+            serverclock,
+            tribes,
+            dinos,
+            players,
+          });
+        } catch (e) {
+          console.error('Failed to parse MAPDATA string:', data, e);
+        }
+      } else {
+        // New format: broadcast with publicId and ClientMapDTO data
+        this.em2.emit(EventType.MAPDATA, data.data);
+      }
     });
   }
 }

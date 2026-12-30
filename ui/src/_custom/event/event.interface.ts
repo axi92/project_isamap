@@ -1,3 +1,6 @@
+import type { ClientMapDTO } from '@/_custom/service/map/dto/map.dto';
+export type { ClientMapDTO } from '@/_custom/service/map/dto/map.dto';
+
 export interface EventResponse {
   success: boolean;
   error?: string;
@@ -21,5 +24,5 @@ export type Events = {
   [EventType.LOGIN]: EventResponse;
   [EventType.LOGOUT]: EventResponse;
   [EventType.DATA]: unknown; // or a more specific type if you know it
-  [EventType.MAPDATA]: string;
+  [EventType.MAPDATA]: ClientMapDTO;
 };

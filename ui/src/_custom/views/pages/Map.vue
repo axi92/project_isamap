@@ -7,7 +7,7 @@ import type { EventService } from '@/_custom/event/event.service';
 import { EventType } from '@/_custom/event/event.interface';
 import { MapService } from '@/_custom/service/map/mapService'; // Maybe implement later when code works and we can refactor
 import { useRoute } from 'vue-router';
-import type { LiveMapDTO } from '@/_custom/service/map/dto/map.dto';
+import type { LiveMapDTO, ClientMapDTO } from '@/_custom/service/map/dto/map.dto';
 import type { MapLayer } from '@/_custom/service/map/map.interface';
 
 //TODO: tweak coord system:
@@ -86,11 +86,14 @@ watch(activeLayerId, (newLayerId) => {
 });
 
 onMounted(() => {
-  es.em().on(EventType.MAPDATA, async (data: LiveMapDTO) => {
-    // TODO: maybe send mapdata from the backend when the client connects?
-    // console.log('on event data onMounted Map.vue mapdata:', data)
-    // handle incomming mapdata here
-    mapService.updateMarkers(data.tribes, data.players);
+  es.em().on(EventType.MAPDATA, async (data: ClientMapDTO) => {
+    // Only update markers if this is for the current map
+    if (data.publicId === mapId) {
+      console.log('Map.vue: Received mapdata update:', data);
+      mapService.updateMarkers(data.tribes, data.players);
+    } else {
+      console.log('Map.vue: Received mapdata for different map (', data.publicId, '), ignoring');
+    }
   });
   nextTick(async () => {
     const mapData = await fetchMapData(mapId);

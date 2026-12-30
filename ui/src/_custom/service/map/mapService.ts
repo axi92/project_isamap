@@ -174,7 +174,7 @@ export class MapService {
     return L.latLng(lat, lng);
   }
 
-  updateMarkers(tribes: TribeDTO[], players: PlayerDTO[]) {
+  updateMarkers(tribes: TribeDTO[] | undefined, players: PlayerDTO[]) {
     if (tribes !== undefined) this.lastTribes = tribes;
     if (players !== undefined) this.lastPlayers = players;
 
