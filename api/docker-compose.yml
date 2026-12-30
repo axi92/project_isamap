@@ -1,6 +1,8 @@
 services:
   api:
-    build: .
+    build:
+      context: ..
+      dockerfile: api/Dockerfile
     environment:
       NODE_ENV: production
       REDIS_URL: redis://redis:6379

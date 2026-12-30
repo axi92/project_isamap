@@ -1,6 +1,8 @@
 import {
   BadRequestException,
   ForbiddenException,
+  forwardRef,
+  Inject,
   Injectable,
   Logger,
 } from '@nestjs/common';
@@ -8,6 +10,7 @@ import { LowdbService } from '@/lowdb/lowdb.service';
 import { ServerEntry, ServerInfo, AdminServerInfo } from './server.interface';
 import { COLLECTION } from '@/lowdb/lowdb.constants';
 import { v4 as uuidv4 } from 'uuid';
+import { createHmac } from 'node:crypto';
 import { ServerCreateDto } from './dto/serverCreate.dto';
 import { UserService } from '@/user/user.service';
 import {
@@ -15,19 +18,31 @@ import {
   ERROR_SERVER_LIMIT_REACHED,
   MAX_SERVERS_PER_USER,
 } from './server.constants';
-import { LiveMapDTO } from './dto/server.dto';
+// Import types from local DTO file (not shared, to use class-transformer)
+import type {
+  LiveMapDTO,
+  ServerData,
+  ClientMapDTO,
+  ClientPlayerDTO,
+} from './dto/server.dto';
 import { calibrationServerData } from './server.test.data';
-import { ServerData } from './dto/serverData.dto';
 import { UserCreatDto } from '@/user/dto/userCreate.dto';
+import { EventGateway } from '@/event/event.gateway';
 
 @Injectable()
 export class ServerService {
   private readonly logger = new Logger('ServerService');
   private serverData = new Map<string, ServerData>();
+  private readonly updateWindows = new Map<
+    string,
+    { windowStartedAt: number; count: number }
+  >();
 
   constructor(
     private readonly dbService: LowdbService,
     private readonly userService: UserService,
+    @Inject(forwardRef(() => EventGateway))
+    private readonly eventGateway: EventGateway,
   ) {}
 
   async getAll() {
@@ -72,6 +87,8 @@ export class ServerService {
           .getDb()
           .data.servers.filter((item) => item.publicId !== publicId);
         this.dbService.flushDataToDisk = true;
+        this.serverData.delete(publicId);
+        this.updateWindows.delete(publicId);
         return resolve(true);
       }
     });
@@ -170,38 +187,85 @@ export class ServerService {
     });
   }
 
-  async processData(liveMapDto: LiveMapDTO): Promise<boolean> {
-    return new Promise(async (resolve) => {
-      this.logger.debug(`Processing data for server: ${liveMapDto.servername}`);
-      // Store the data in the serverData map
-      const result = await this.findServerByPrivateId(liveMapDto.privateid);
-      if (result === null) {
-        return resolve(false);
-      } else {
-        const serverData = liveMapDto as ServerData;
-        serverData.lastUpdate = new Date().toISOString();
-        this.serverData.set(result.publicId, serverData);
-        return resolve(true);
-      }
-    });
+  private toClientMapDTO(
+    publicId: string,
+    data: LiveMapDTO,
+    identityKey: string,
+  ): ClientMapDTO {
+    const players: ClientPlayerDTO[] | undefined = data.players?.map(
+      ({ steamid, ...player }) => ({
+        ...player,
+        playerId: createHmac('sha256', identityKey)
+          .update(steamid)
+          .digest('hex'),
+      }),
+    );
+
+    return {
+      publicId,
+      map: data.map,
+      servername: data.servername,
+      serverclock: data.serverclock,
+      tribes: data.tribes,
+      dinos: data.dinos,
+      players,
+    };
   }
 
-  getServerDataByPublicId(
-    publicId: string,
-  ): Omit<LiveMapDTO, 'privateid'> | null {
+  private isUpdateRateLimited(publicId: string): boolean {
+    const now = Date.now();
+    const window = this.updateWindows.get(publicId);
+    if (!window || now - window.windowStartedAt >= 1000) {
+      this.updateWindows.set(publicId, { windowStartedAt: now, count: 1 });
+      return false;
+    }
+
+    if (window.count >= 5) return true;
+    window.count += 1;
+    return false;
+  }
+
+  async processData(
+    liveMapDto: LiveMapDTO,
+  ): Promise<{ success: boolean; publicId?: string; rateLimited?: boolean }> {
+    this.logger.debug(`Processing data for server: ${liveMapDto.servername}`);
+    const result = await this.findServerByPrivateId(liveMapDto.privateid);
+    if (result === null) return { success: false };
+    if (this.isUpdateRateLimited(result.publicId)) {
+      return { success: false, rateLimited: true };
+    }
+
+    const serverData = liveMapDto as ServerData;
+    serverData.lastUpdate = new Date().toISOString();
+    this.serverData.set(result.publicId, serverData);
+
+    // Publish an explicit browser-safe projection; raw credential and Steam IDs stay server-side.
+    const clientData = this.toClientMapDTO(
+      result.publicId,
+      serverData,
+      result.privateId,
+    );
+    this.eventGateway.broadcastMapData(result.publicId, clientData);
+
+    return { success: true, publicId: result.publicId };
+  }
+
+  getServerDataByPublicId(publicId: string): ClientMapDTO | null {
     if (publicId.startsWith('fixtures_')) {
       const serverData = structuredClone(calibrationServerData);
       const fixtureName = publicId.slice('fixtures_'.length);
       serverData.map = fixtureName;
-      // eslint-disable-next-line @typescript-eslint/no-unused-vars
-      const { privateid, ...safeData } = serverData;
-      return safeData;
-    } else {
-      const data = this.serverData.get(publicId);
-      if (!data) return null;
-      // eslint-disable-next-line @typescript-eslint/no-unused-vars
-      const { privateid, ...safeData } = data;
-      return safeData;
+      return this.toClientMapDTO(publicId, serverData, serverData.privateid);
     }
+
+    const data = this.serverData.get(publicId);
+    if (!data) return null;
+    const serverEntry = this.dbService
+      .getDBChain()
+      .get('servers')
+      .find({ publicId })
+      .value() as ServerEntry | undefined;
+    if (!serverEntry) return null;
+    return this.toClientMapDTO(publicId, data, serverEntry.privateId);
   }
 }

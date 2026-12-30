@@ -11,6 +11,8 @@ import {
   Req,
   ForbiddenException,
   UnauthorizedException,
+  HttpException,
+  HttpStatus,
 } from '@nestjs/common';
 import { ServerService } from './server.service';
 import { LiveMapDTO, publicIdDTO } from './dto/server.dto';
@@ -62,11 +64,16 @@ export class ServerController {
   @Post('data') // Gameserver sending data to webserver
   async processData(@Body(ValidationPipe) liveMapDto: LiveMapDTO) {
     const response = await this.servers.processData(liveMapDto);
-    if (response === null) {
-      throw new NotFoundException();
-    } else {
-      return; // http 201
+    if (response.rateLimited) {
+      throw new HttpException(
+        'Too many map updates',
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
     }
+    if (!response.success) {
+      throw new UnauthorizedException();
+    }
+    return; // http 201
   }
 
   @Get('data/:publicId') // Getting map data for livemap view

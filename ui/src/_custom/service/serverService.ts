@@ -1,5 +1,5 @@
 import type { Ref } from 'vue';
-import type { LiveMapDTO } from './map/dto/map.dto';
+import type { ClientMapDTO, LiveMapDTO } from './map/dto/map.dto';
 import { mapProperties, type MapKey } from './map/mapService.constants';
 import type { MapProperty } from './map/map.interface';
 
@@ -75,7 +75,7 @@ function getServerListFixtures(): ServerInfo[] {
   return serverListFixtures;
 }
 
-export async function getServerData(publicId: string): Promise<LiveMapDTO | {}> {
+export async function getServerData(publicId: string): Promise<ClientMapDTO | {}> {
   const res = await fetch(API_BASE_URL + `/servers/data/${publicId}`, {
     method: 'GET',
     headers: { 'Content-Type': 'application/json' },

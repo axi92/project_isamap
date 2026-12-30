@@ -8,28 +8,16 @@ const socket = io(URL);
 export const state = reactive({
   connected: false,
   socket: socket,
-  // fooEvents: [],
-  // barEvents: [],
 });
 
 socket.on('connect', () => {
   state.connected = true;
+  console.log('Socket connected');
 });
 
 socket.on('disconnect', () => {
   state.connected = false;
+  console.log('Socket disconnected');
 });
-
-socket.on('data', (data) => {
-  console.log('socket.ts => on:data:', data);
-});
-
-// socket.on("foo", (...args) => {
-//   state.fooEvents.push(args);
-// });
-
-// socket.on("bar", (...args) => {
-//   state.barEvents.push(args);
-// });
 
 export default socket;

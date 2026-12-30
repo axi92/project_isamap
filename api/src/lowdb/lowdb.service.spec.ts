@@ -9,6 +9,7 @@ import {
 import { Logger } from '@nestjs/common';
 import { ServerService } from '@/server/server.service';
 import { UserService } from '@/user/user.service';
+import { EventGateway } from '@/event/event.gateway';
 import { ServerEntry } from '@/server/server.interface';
 import { ServerCreateDto } from '@/server/dto/serverCreate.dto';
 import { testDiscordID1, userTestTemplate } from '@/user/user.constants';
@@ -21,7 +22,12 @@ describe('LowdbService', () => {
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
-      providers: [LowdbService, ServerService, UserService],
+      providers: [
+        LowdbService,
+        ServerService,
+        UserService,
+        { provide: EventGateway, useValue: { broadcastMapData: vi.fn() } },
+      ],
     }).compile();
 
     dbService = module.get<LowdbService>(LowdbService);

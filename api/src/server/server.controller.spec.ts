@@ -1,6 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { ServerController } from './server.controller';
 import { ServerService } from './server.service';
+import { EventGateway } from '@/event/event.gateway';
 import { LowdbService } from '@/lowdb/lowdb.service';
 import { UserService } from '@/user/user.service';
 import { LiveMapDTO, publicIdDTO } from './dto/server.dto';
@@ -8,7 +9,12 @@ import { exampleServerData } from './server.test.data';
 import { validate } from 'class-validator';
 import { plainToInstance } from 'class-transformer';
 import { ServerEntry } from './server.interface';
-import { ForbiddenException, NotFoundException } from '@nestjs/common';
+import {
+  ForbiddenException,
+  NotFoundException,
+  UnauthorizedException,
+  HttpStatus,
+} from '@nestjs/common';
 import { ServerCreateDto } from './dto/serverCreate.dto';
 import { Request } from 'express';
 import { ConfigurationService } from '@/configuration/configuration.service';
@@ -24,6 +30,7 @@ describe('ServerController', () => {
         ServerService,
         LowdbService,
         UserService,
+        { provide: EventGateway, useValue: { broadcastMapData: vi.fn() } },
         {
           provide: ConfigurationService,
           useValue: {
@@ -48,20 +55,49 @@ describe('ServerController', () => {
     expect(errors.length).toBe(0);
   });
 
-  it('should process data and return undefined if response is not null', async () => {
-    vi.spyOn(serverService, 'processData').mockResolvedValueOnce(undefined);
+  it('rejects overlong player names in map updates', async () => {
+    const dto = plainToInstance(LiveMapDTO, {
+      ...exampleServerData,
+      players: [
+        {
+          ...(exampleServerData.players?.[0] ?? {}),
+          playername: 'x'.repeat(129),
+        },
+      ],
+    });
+    const errors = await validate(dto);
+    expect(JSON.stringify(errors)).toContain('maxLength');
+  });
+
+  it('should process data successfully', async () => {
+    vi.spyOn(serverService, 'processData').mockResolvedValueOnce({
+      success: true,
+    });
     const dto = plainToInstance(LiveMapDTO, exampleServerData);
     const result = await controller.processData(dto);
     expect(result).toBeUndefined();
     expect(serverService.processData).toHaveBeenCalledWith(dto);
   });
 
-  it('should throw NotFoundException if processData returns null', async () => {
-    vi.spyOn(serverService, 'processData').mockResolvedValueOnce(null);
+  it('should reject invalid server credentials', async () => {
+    vi.spyOn(serverService, 'processData').mockResolvedValueOnce({
+      success: false,
+    });
     const dto = plainToInstance(LiveMapDTO, exampleServerData);
     await expect(controller.processData(dto)).rejects.toThrow(
-      NotFoundException,
+      UnauthorizedException,
     );
+  });
+
+  it('should respond with 429 when map updates are rate limited', async () => {
+    vi.spyOn(serverService, 'processData').mockResolvedValueOnce({
+      success: false,
+      rateLimited: true,
+    });
+    const dto = plainToInstance(LiveMapDTO, exampleServerData);
+    await expect(controller.processData(dto)).rejects.toMatchObject({
+      status: HttpStatus.TOO_MANY_REQUESTS,
+    });
   });
 
   it('should get data by public id and return response', () => {

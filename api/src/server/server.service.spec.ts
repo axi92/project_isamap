@@ -2,6 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { ServerService } from './server.service';
 import { LowdbService } from '@/lowdb/lowdb.service';
 import { UserService } from '@/user/user.service';
+import { EventGateway } from '@/event/event.gateway';
 import { exampleServerData, serverCreateTestData } from './server.test.data';
 import { DB_FILENAME } from '@/lowdb/lowdb.constants';
 import { userTestTemplate } from '@/user/user.constants';
@@ -16,6 +17,7 @@ describe('ServerService', () => {
   let serverService: ServerService;
   let userService: UserService;
   let dbService: LowdbService;
+  let eventGateway: EventGateway;
   let serverEntry: ServerEntry;
 
   async function clearDatabase() {
@@ -39,12 +41,18 @@ describe('ServerService', () => {
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
-      providers: [ServerService, LowdbService, UserService],
+      providers: [
+        ServerService,
+        LowdbService,
+        UserService,
+        { provide: EventGateway, useValue: { broadcastMapData: vi.fn() } },
+      ],
     }).compile();
 
     serverService = module.get<ServerService>(ServerService);
     userService = module.get<UserService>(UserService);
     dbService = module.get<LowdbService>(LowdbService);
+    eventGateway = module.get<EventGateway>(EventGateway);
 
     // Mock the database initialization
     await dbService.onModuleInit(DB_FILENAME);
@@ -70,9 +78,9 @@ describe('ServerService', () => {
     expect(data).toBeNull();
   });
 
-  it('handle incoming livemap data with no matching server entry', async () => {
+  it('rejects incoming livemap data with no matching server entry', async () => {
     const data = await serverService.processData(exampleServerData);
-    expect(data).toBeFalsy();
+    expect(data).toEqual({ success: false });
   });
 
   it('handle livemap data with success', async () => {
@@ -87,6 +95,25 @@ describe('ServerService', () => {
     expect(response).toBeTruthy();
   });
 
+  it('limits map updates to five per second per server', async () => {
+    const entry = (await serverService.create(
+      serverCreateTestData,
+    )) as ServerEntry;
+    const payload = { ...exampleServerData, privateid: entry.privateId };
+
+    for (let i = 0; i < 5; i += 1) {
+      await expect(serverService.processData(payload)).resolves.toMatchObject({
+        success: true,
+        publicId: entry.publicId,
+      });
+    }
+
+    await expect(serverService.processData(payload)).resolves.toEqual({
+      success: false,
+      rateLimited: true,
+    });
+  });
+
   it('should throw BadRequestException if owner does not exist', async () => {
     const invalidOwnerDto = {
       owner: 'nonexistent-user',
@@ -96,6 +123,23 @@ describe('ServerService', () => {
     await expect(serverService.create(invalidOwnerDto)).rejects.toThrow(
       new BadRequestException(ERROR_INVALID_OWNER),
     );
+  });
+
+  it('pseudonymizes Steam IDs in HTTP and WebSocket map data', async () => {
+    const entry = (await serverService.create(
+      serverCreateTestData,
+    )) as ServerEntry;
+    const payload = { ...exampleServerData, privateid: entry.privateId };
+    await serverService.processData(payload);
+
+    const publicData = serverService.getServerDataByPublicId(entry.publicId);
+    expect(publicData?.players?.[0]).toHaveProperty('playerId');
+    expect(publicData?.players?.[0]).not.toHaveProperty('steamid');
+
+    const broadcastData = vi.mocked(eventGateway.broadcastMapData).mock
+      .calls[0]?.[1];
+    expect(broadcastData?.players?.[0]).toHaveProperty('playerId');
+    expect(broadcastData?.players?.[0]).not.toHaveProperty('steamid');
   });
 
   it('should return false when deleting non-existing server', async () => {
@@ -294,13 +338,13 @@ describe('ServerService', () => {
 
     const result = await serverService.processData(exampleServerData);
 
-    expect(result).toBe(true);
+    expect(result).toMatchObject({ success: true, publicId: entry.publicId });
   });
 
-  it('should return false when processing data for non-existent server', async () => {
+  it('should reject data for a non-existent server', async () => {
     const result = await serverService.processData(exampleServerData);
 
-    expect(result).toBe(false);
+    expect(result).toEqual({ success: false });
   });
 
   it('should return server data by public id after processing', async () => {
@@ -418,8 +462,8 @@ describe('ServerService', () => {
     // Delete the server
     await serverService.delete(entry.publicId);
 
-    // Data should still exist in memory (it's a map, not cleared on delete)
-    // but findServerByPublicId should return null
+    // Deleted live data must no longer be retained or publicly retrievable.
+    expect(serverService.getServerDataByPublicId(entry.publicId)).toBeNull();
     const found = await serverService.findServerByPublicId(entry.publicId);
     expect(found).toBeNull();
   });
