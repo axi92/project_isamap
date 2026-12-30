@@ -1,5 +1,5 @@
 import { Low } from 'lowdb';
-import * as lodash from 'lodash';
+import lodash from 'lodash';
 
 export class LowWithLodash<T> extends Low<T> {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
